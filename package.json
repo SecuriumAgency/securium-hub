@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "audit": "tsx scripts/audit/pagespeed-scanner.ts",
+    "pm2:status-ram": "node scripts/pm2-status-ram.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
