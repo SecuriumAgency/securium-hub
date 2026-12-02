@@ -20,6 +20,17 @@ function envValue(name: string): string {
   return process.env[name]?.trim().replace(/^["']|["']$/g, "").trim() ?? "";
 }
 
+// Destinataire d'un rapport, lu tel quel dans l'environnement. Un BOM, des guillemets ou un nom recopiés du .env
+// peuvent faire refuser la commande RCPT TO (501 Syntax error) : on les retire, puis on vérifie une adresse seule.
+export function cleanRecipient(raw: string | undefined, fallback: string): string {
+  const value = (raw ?? "").replace(/^﻿/, "").trim().replace(/^["']|["']$/g, "").trim();
+  if (!value) return fallback;
+  if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(value)) {
+    throw new MailConfigError("FLEET_REPORT_TO doit être une adresse e-mail seule, sans nom ni guillemets.");
+  }
+  return value;
+}
+
 function smtpConfig() {
   const env = Object.fromEntries(SMTP_VARIABLES.map((name) => [name, envValue(name)])) as Record<
     (typeof SMTP_VARIABLES)[number],
