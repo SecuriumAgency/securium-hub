@@ -27,8 +27,9 @@ export function AgentCard({ agent, state }: { agent: AgentDef; state: AgentState
         <div className="mt-auto flex flex-col gap-1 text-xs text-muted-foreground">
           <p>{agent.schedule}</p>
           {state.lastAction && (
-            <p className="truncate" title={state.lastAction}>
-              Dernière action : {state.lastAction}
+            <p className={`truncate ${state.lastFailed ? "text-amber-400" : ""}`} title={state.lastAction}>
+              {state.lastFailed ? "Dernier passage en échec : " : "Dernière action : "}
+              {state.lastAction}
             </p>
           )}
         </div>

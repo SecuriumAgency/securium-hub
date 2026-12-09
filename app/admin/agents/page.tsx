@@ -34,6 +34,8 @@ export default async function AgentsPage() {
   // « En cours » : agents qui tournent, et agents hors du poste prêts entre deux runs (cf. lib/agents/status.ts).
   const running = cards.filter((card) => card.state.status === "running" || card.state.status === "ready").length;
   const failing = cards.filter((card) => card.state.status === "error").length;
+  // Démon en ligne mais dernier passage en échec (crédits épuisés, SMTP refusé…) : compté à part, jamais caché.
+  const lastFailed = cards.filter((card) => card.state.lastFailed).length;
 
   const processes: ProcessRow[] = (report?.pm2.processes ?? []).map((process) => ({
     name: process.name,
@@ -59,6 +61,12 @@ export default async function AgentsPage() {
             <>
               <span className="font-semibold tabular-nums text-foreground">{running}</span> en cours ·{" "}
               <span className="font-semibold tabular-nums text-foreground">{failing}</span> en erreur ·{" "}
+              {lastFailed > 0 && (
+                <>
+                  <span className="font-semibold tabular-nums text-amber-400">{lastFailed}</span>{" "}
+                  <span className="text-amber-400">dernier passage en échec</span> ·{" "}
+                </>
+              )}
               <span className="font-semibold tabular-nums text-foreground">{AGENTS.length}</span> agents au catalogue
             </>
           }
