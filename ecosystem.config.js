@@ -3,6 +3,8 @@
 // pm2 start ecosystem.config.js --only securium-fleet-report --env dryrun
 // Le .env n'est pas lu ici : le script charge lui-même .env.local et .env, pour que les secrets
 // n'apparaissent ni dans `pm2 describe` ni dans la sauvegarde de `pm2 save`.
+// max_memory_restart : garde-fou sur le démon léger lui-même. PM2 ne mesure que ce processus, pas le
+// passage tsx qu'il lance : le plafond ne borne donc pas la mémoire d'une tâche en cours.
 "use strict";
 
 const ROOT = __dirname;
@@ -38,6 +40,7 @@ module.exports = {
       max_restarts: 10,
       min_uptime: "10s",
       restart_delay: 60000,
+      max_memory_restart: "256M",
       time: true,
       out_file: `${LOGS}/pm2-fleet-report-out.log`,
       error_file: `${LOGS}/pm2-fleet-report-err.log`,
@@ -66,6 +69,7 @@ module.exports = {
       max_restarts: 10,
       min_uptime: "10s",
       restart_delay: 60000,
+      max_memory_restart: "256M",
       time: true,
       out_file: `${LOGS}/pm2-inbound-out.log`,
       error_file: `${LOGS}/pm2-inbound-err.log`,
@@ -95,6 +99,7 @@ module.exports = {
       max_restarts: 10,
       min_uptime: "10s",
       restart_delay: 60000,
+      max_memory_restart: "256M",
       time: true,
       out_file: `${LOGS}/pm2-icebreakers-out.log`,
       error_file: `${LOGS}/pm2-icebreakers-err.log`,
@@ -123,6 +128,7 @@ module.exports = {
       max_restarts: 10,
       min_uptime: "10s",
       restart_delay: 60000,
+      max_memory_restart: "256M",
       time: true,
       out_file: `${LOGS}/pm2-migrate-outreach-out.log`,
       error_file: `${LOGS}/pm2-migrate-outreach-err.log`,
