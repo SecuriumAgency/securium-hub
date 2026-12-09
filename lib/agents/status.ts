@@ -9,6 +9,8 @@ export type AgentState = {
   status: DisplayStatus;
   // Dernière action de l'agent dans le journal, ou null.
   lastAction: string | null;
+  // Dernière action journalisée en erreur : la carte reste verte si son démon tourne, mais l'échec est signalé.
+  lastFailed: boolean;
   // Statut PM2 du processus lié, ou null si l'agent n'en a pas.
   pm2Status: string | null;
   // Événements récents de l'agent, du plus récent au plus ancien. Le journal n'est pas horodaté.
@@ -69,9 +71,12 @@ export function agentState(agent: AgentDef, report: TelemetryReport | null, stal
   }
 
   const pm2 = agent.pm2Name ? (fresh ? (pm2Process?.status ?? "absent") : "unknown") : null;
+  const last = line?.lastEvent ?? events[0] ?? null;
   return {
     status,
-    lastAction: line?.lastEvent?.action ?? events[0]?.action ?? null,
+    lastAction: last?.action ?? null,
+    // Rapport périmé : pas de signal, l'état est déjà « inconnu ». Carte déjà en erreur : pas de doublon.
+    lastFailed: fresh && status !== "error" && last?.status === "error",
     pm2Status: pm2,
     events,
   };
