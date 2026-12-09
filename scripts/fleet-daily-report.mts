@@ -34,7 +34,6 @@ for (const file of [".env.local", ".env"]) {
   }
 }
 const dryRun = process.argv.includes("--dry-run") || process.env.FLEET_REPORT_DRY_RUN === "1";
-const recipient = process.env.FLEET_REPORT_TO?.trim() || DEFAULT_RECIPIENT;
 
 const { prisma } = await import("../lib/prisma.ts");
 const { initialSites } = await import("../lib/sites.ts");
@@ -42,7 +41,8 @@ const { fetchDeploymentStatus } = await import("../lib/vercel.ts");
 const { startOfDay, startOfMonth } = await import("../lib/month.ts");
 const { contactedProspectsWhere, INBOUND, OUTBOUND } = await import("../lib/chasseur.ts");
 const report = await import("../lib/fleet-report.ts");
-const { sendEmail, verifySmtp } = await import("../lib/mail.ts");
+const { sendEmail, verifySmtp, cleanRecipient } = await import("../lib/mail.ts");
+const recipient = cleanRecipient(process.env.FLEET_REPORT_TO, DEFAULT_RECIPIENT);
 const { journaliser } = await import("../lib/poste-journal.ts");
 
 // Contrôle de la connexion seule : après un changement d'identifiants IONOS, sans attendre le rapport de 20h.
