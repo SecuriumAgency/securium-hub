@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
+import addressparser from "nodemailer/lib/addressparser";
 import { isOutreachAddress, normalizeEmail, OUTREACH_DOMAIN } from "./outreach";
 
 // Envoi SMTP. Deux expéditeurs :
@@ -14,18 +15,43 @@ const SMTP_VARIABLES = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMT
 // Configuration absente ou invalide : rien n'a été tenté auprès du serveur.
 export class MailConfigError extends Error {}
 
-// Espaces et guillemets d'encadrement retirés : `echo … | vercel env add` laisse un retour à la ligne final, et un
+// Espaces, BOM et guillemets d'encadrement retirés : `echo … | vercel env add` laisse un retour à la ligne final, et un
 // .env recopié garde parfois ses guillemets ; dans les deux cas IONOS répond 535 (authentification refusée).
+// Seule une paire de guillemets qui entoure toute la valeur est retirée : dans `"Securium Agency" <contact@…>`,
+// retirer le premier guillemet seul transformait l'expéditeur en `"Securium Agency  contact"@…` (501 sur MAIL FROM).
+function unquote(raw: string | undefined): string {
+  const value = (raw ?? "").replace(/^\uFEFF/, "").trim();
+  const enclosed = /^(["'])([\s\S]*)\1$/.exec(value);
+  return (enclosed ? enclosed[2] : value).trim();
+}
+
 function envValue(name: string): string {
-  return process.env[name]?.trim().replace(/^["']|["']$/g, "").trim() ?? "";
+  return unquote(process.env[name]);
+}
+
+const EMAIL_ADDRESS = /^[^\s@<>"',;()]+@[^\s@<>"',;()]+\.[^\s@<>"',;()]+$/;
+
+/**
+ * Adresse d'enveloppe (MAIL FROM) d'un expéditeur « Nom <adresse> » ou « adresse ». Lève MailConfigError si la valeur
+ * ne contient pas d'adresse valide : le serveur SMTP la refuserait (501 Syntax error) après la connexion.
+ */
+export function senderAddress(from: string, variable = "SMTP_FROM"): string {
+  const [first] = addressparser(unquote(from), { flatten: true });
+  const address = first?.address?.trim() ?? "";
+  if (!EMAIL_ADDRESS.test(address)) {
+    throw new MailConfigError(
+      `${variable} doit contenir une adresse e-mail valide : « Nom <adresse@domaine> » ou l'adresse seule, sans guillemets autour du nom.`,
+    );
+  }
+  return address;
 }
 
 // Destinataire d'un rapport, lu tel quel dans l'environnement. Un BOM, des guillemets ou un nom recopiés du .env
 // peuvent faire refuser la commande RCPT TO (501 Syntax error) : on les retire, puis on vérifie une adresse seule.
 export function cleanRecipient(raw: string | undefined, fallback: string): string {
-  const value = (raw ?? "").replace(/^﻿/, "").trim().replace(/^["']|["']$/g, "").trim();
+  const value = unquote(raw);
   if (!value) return fallback;
-  if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(value)) {
+  if (!EMAIL_ADDRESS.test(value)) {
     throw new MailConfigError("FLEET_REPORT_TO doit être une adresse e-mail seule, sans nom ni guillemets.");
   }
   return value;
@@ -55,15 +81,17 @@ function smtpConfig() {
       socketTimeout: 20_000,
     },
     from: env.SMTP_FROM,
+    // Vérifiée dès la configuration : `--check` signale un SMTP_FROM inutilisable sans attendre le rapport de 20h.
+    envelopeFrom: senderAddress(env.SMTP_FROM),
   };
 }
 
-let cached: { transporter: Transporter; from: string } | null = null;
+let cached: { transporter: Transporter; from: string; envelopeFrom: string } | null = null;
 
 function mailer() {
   if (!cached) {
-    const { transport, from } = smtpConfig();
-    cached = { transporter: nodemailer.createTransport(transport), from };
+    const { transport, from, envelopeFrom } = smtpConfig();
+    cached = { transporter: nodemailer.createTransport(transport), from, envelopeFrom };
   }
   return cached;
 }
@@ -106,8 +134,10 @@ type Email = {
 // Envoie un email (expéditeur SMTP_FROM par défaut). Lève une erreur si le serveur refuse l'envoi ou le
 // destinataire : l'appelant ne doit alors rien enregistrer.
 export async function sendEmail({ to, subject, html, text, headers, from, replyTo }: Email) {
-  const { transporter, from: defaultFrom } = mailer();
-  const info = await transporter.sendMail({ from: from ?? defaultFrom, replyTo, to, subject, text, html, headers });
+  const { transporter, from: defaultFrom, envelopeFrom } = mailer();
+  // Enveloppe explicite : MAIL FROM reçoit l'adresse seule, vérifiée, quel que soit le format du nom affiché.
+  const envelope = { from: from ? senderAddress(from, "OUTREACH_FROM") : envelopeFrom, to };
+  const info = await transporter.sendMail({ from: from ?? defaultFrom, replyTo, to, subject, text, html, headers, envelope });
   const rejected = info.rejected ?? [];
   if (rejected.length > 0) throw new Error(`Destinataire refusé par le serveur SMTP : ${rejected.join(", ")}.`);
   return { messageId: info.messageId };
